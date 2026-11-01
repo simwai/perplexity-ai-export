@@ -16,16 +16,32 @@ The approved plan's `Will change` list, persisted in the session context as `## 
 
 The `expect` field on each `Will change` item is one of:
 
-| Value          | Pass criterion                                 |
-| -------------- | ---------------------------------------------- |
-| `pass`         | exit code 0                                    |
-| `fail`         | exit code non-zero                             |
-| `exit:N`       | exit code exactly N                            |
-| `regex:<pat>`  | exit 0 and a regex match against stdout        |
-| `contains:` | exit 0 and the literal text appears in stdout  |
-| `silent`       | exit 0 AND stdout is empty AND stderr is empty |
+| Value                | Pass criterion                                                         |
+| -------------------- | ---------------------------------------------------------------------- |
+| `pass`               | exit code 0                                                            |
+| `fail`               | exit code non-zero                                                     |
+| `exit:N`             | exit code exactly N                                                    |
+| `regex:<pat>`        | exit 0 and a regex match against stdout                                |
+| `contains:<literal>` | exit 0 and the literal text after the colon appears in stdout          |
+| `silent`             | exit 0 AND stdout is empty AND stderr is empty                         |
 
 Any `expect` field that does not match one of the six shapes is recorded as `FAIL -- malformed expect: <field>` and the gate is RED. The plan author cannot pass garbage.
+
+One `Will change` record carries exactly one `verify` and one `expect` pair. A change that needs both an absence check and a presence check is expressed as two records that share the finding id with distinct suffixes (for example `[finding_id]-absent` and `[finding_id]-present`), not as two pairs inside one record.
+
+### Absence checks use `expect: fail`
+
+`silent` is the narrowest value in the vocabulary: it demands exit 0 **and** empty stdout **and** empty stderr. It describes a command that ran successfully and produced nothing, which is not what a search does when it finds nothing.
+
+`rg` exits 0 when it finds a match and exits 1 when it finds none. So `verify: rg "pattern" [file]` with `expect: silent` fails in both states: a match gives exit 0 with non-empty stdout, and no match gives exit 1. An absence check is therefore `expect: fail`:
+
+| Intent                                | verify           | expect        |
+| ------------------------------------- | ---------------- | ------------- |
+| The bad pattern is gone               | `rg "pattern" f` | `fail`        |
+| The good pattern is present            | `rg "good" f`    | `pass`        |
+| The command emits nothing but succeeds | any zero-exit    | `silent`      |
+
+Verify commands must also stay portable across the project's shells. `||` is not a valid operator in Windows PowerShell 5.1, which is the shell this repository's tooling runs under; express alternation inside a single `rg` pattern (`rg "a|b" [file]`) rather than chaining commands.
 
 ### Run semantics
 
@@ -56,6 +72,7 @@ This is not a security boundary; it is a guard against accidental plan-author mi
 ### Auto-retry loop
 
 - A `RED` verdict emits a PATCH `## Plan-Actual` block with the FAIL list. BabaDev is given the FAIL list, the rewrite contract, and the must-eliminate list. The retry pass may ONLY make changes that target the failing items. No scope expansion. No new dependencies. No new files outside the FAIL list. No edits to a `Will change` item that already PASSED.
+- Each retry pass first re-stages the FAIL-list scope and snapshots the diff; the gate compares the post-retry diff against the pre-retry snapshot, so an edit outside the FAIL list is caught as a scope violation rather than smuggled in by a re-read of the working tree.
 - After the fix pass, re-run the gate. All items PASS -> `GREEN`, proceed to the ask. Record `Retries: 1`.
 - If still RED, one more fix pass (the 2nd retry), then escalate.
 - On the 2nd retry still RED: emit `BLOCKED` with `Reason: plan-vs-actual gate failed after 2 retries; see the Plan-Actual block in PATCH for the FAIL list` and refuse to emit the commit/push ask. The session returns to PLAN with a specific gap report; the user re-plans the missing items.
@@ -64,7 +81,7 @@ This is not a security boundary; it is a guard against accidental plan-author mi
 
 ### Staging interaction
 
-The gate runs AFTER `git add` of the session's edited files and BEFORE the commit. The verify commands must observe the staged state. The ordering inside the commit/push gate is therefore: trigger -> Playwright smoke -> stage -> Plan-Versus-Actual Gate -> the ask.
+The gate runs AFTER `git add` of the session's edited files and BEFORE the commit. The verify commands must observe the staged state. The full gate order -- trigger, skip valves, Playwright smoke, review delegation, lock check, stage, this gate, the ask -- is canonical in `06-misc.md` `## Commit/push gate (full rules)` `### Canonical pipeline (single source for gate order)`; this file does not restate the order.
 
 ### Skip conditions (Plan-Versus-Actual)
 
@@ -95,7 +112,7 @@ Record `SKIPPED: plan-actual -- <reason>`, never silently pass:
 
 A `Will change` item is structurally a tautology when its `verify` command exits 0 only when the change has NOT landed, or the `expect` field is the inverse of what the command actually probes. Examples:
 
-- `verify: rg "TODO" newfile -- expect: silent` for a change that adds a TODO literal (exits 1 when landed, 0 when absent; `silent` is a lie).
-- `verify: rg "fix-me" file -- expect: pass` for a change that removes a `fix-me` marker (exits 1 when correctly removed).
+- `verify: rg "TODO" newfile -- expect: silent` for a change that adds a TODO literal. `rg` exits 0 with output once the TODO landed and exits 1 with no output while it is absent; `silent` demands exit 0 *and* no output, so it fails in both states and proves nothing. Use `expect: pass`.
+- `verify: rg "fix-me" file -- expect: pass` for a change that removes a `fix-me` marker (exits 1 when correctly removed, so `pass` can never be reached). Use `expect: fail`.
 
 The gate cannot statically prove a tautology. The PATCH `## Plan-Actual` block makes the digest visible; the retry loop exposes the inversion within 2 cycles; the audit log (`## Plan-Actual History`) gives the user a paper trail.

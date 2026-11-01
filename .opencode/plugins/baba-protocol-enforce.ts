@@ -1,5 +1,5 @@
 /**
- * Protocol Enforcement Plugin for opencode
+ * Protocol Enforcement Plugin for opencode (V2)
  *
  * Enforces cross-cutting protocols at phase transitions:
  * - Artifact handling (gitignore, .gitattributes)
@@ -8,476 +8,370 @@
  * - Library selection
  * - Spec lifecycle / DRIFT
  *
- * Phase transitions are detected via phase-detect.ts, which parses
- * assistant message text for [PHASE: X] headers. opencode session
- * metadata does not carry phase information.
+ * Phase transitions are detected via baba-phase-detect, which parses assistant
+ * message text for [PHASE: X] headers. opencode session metadata does not carry
+ * phase information, so the phase is re-derived from the message history the
+ * `context` session hook hands over.
+ *
+ * V2 changes:
+ *   - `tool.execute.before` / `tool.execute.after` became `ctx.tool.hook(...)`.
+ *     The mutable argument bag is `event.input` (V1: `output.args`), and a
+ *     throw from `execute.before` still cancels the call.
+ *   - `experimental.chat.messages.transform` became `ctx.session.hook("context")`,
+ *     which supplies `event.messages` and `event.sessionID` directly -- the V1
+ *     hook's input was typed `{}` and carried no id at all.
+ *   - The V1 `event` hook became an async-iterable `ctx.event.subscribe()`.
  */
 
-import { getCurrentPhase, updatePhaseFromMessages } from '../lib/baba-phase-detect'
-import { access, readFile } from 'node:fs/promises'
+import { access, readFile } from "node:fs/promises";
+import { Plugin } from "@opencode/plugin";
+import { getCurrentPhase, updatePhaseFromMessages } from "../lib/baba-phase-detect";
+import { createDebug } from "../lib/baba-debug";
+import { subscribeToEvents } from "../lib/baba-session-id";
 
 async function fileExists(path: string): Promise<boolean> {
   try {
-    await access(path)
-    return true
+    await access(path);
+    return true;
   } catch {
-    return false
+    return false;
   }
 }
 
 interface ProtocolState {
-  sessionId: string
-  currentPhase: string
-  specVersion: string | null
-  hasSpec: boolean
-  editedFiles: string[]
-  protocolsChecked: Set<string>
-  planVersion: number // 1 = PLAN v1 start, 2 = post-reload
+  sessionId: string;
+  currentPhase: string;
+  specVersion: string | null;
+  hasSpec: boolean;
+  editedFiles: string[];
+  protocolsChecked: Set<string>;
+  planVersion: number; // 1 = PLAN v1 start, 2 = post-reload
 }
 
-const protocolStates = new Map<string, ProtocolState>()
+const protocolStates = new Map<string, ProtocolState>();
 
-const PHASE_TRANSITIONS = {
-  REVIEW: [
-    'artifact-handling',
-    'pre-commit',
-    'api-design',
-    'code-decision-ladder',
-    'library-first',
-  ],
-  PLAN: ['review-complete', 'cross-team', 'library-selection'],
-  PATCH: ['plan-approved', 'rewrite-contract', 'code-decision-ladder', 'library-first'],
-  DRIFT: ['spec-fileExists'],
-  CHECKLIST: ['discovery', 'artifact-handling'],
+interface ProtocolCheck {
+  protocol: string;
+  passed: boolean;
+  message: string;
 }
 
-const PROTOCOL_CHECKS = {
-  'artifact-handling': async (_directory: string, _editedFiles: string[], _state: any) => {
-    const checks = []
-    const gitignorePath = '.gitignore'
-    const hasGitignore = await fileExists(gitignorePath)
+const PHASE_TRANSITIONS: Record<string, string[]> = {
+  REVIEW: ["artifact-handling", "pre-commit"],
+  PLAN: ["cross-team"],
+  PATCH: [],
+  DRIFT: ["spec-fileExists"],
+  CHECKLIST: ["artifact-handling"],
+};
+
+const PROTOCOL_CHECKS: Record<
+  string,
+  (directory: string, editedFiles: string[], state: ProtocolState) => Promise<ProtocolCheck[]>
+> = {
+  "artifact-handling": async (directory) => {
+    const checks: ProtocolCheck[] = [];
+    const gitignorePath = `${directory}/.gitignore`;
+    const hasGitignore = await fileExists(gitignorePath);
     if (!hasGitignore) {
-      checks.push({ protocol: 'artifact-handling', passed: false, message: '.gitignore missing' })
+      checks.push({
+        protocol: "artifact-handling",
+        passed: false,
+        message: ".gitignore missing",
+      });
     } else {
-      const content = await readFile(gitignorePath, 'utf-8')
-      const required = ['.playwright-mcp/']
+      const content = await readFile(gitignorePath, "utf-8");
+      const required = [".playwright-mcp/"];
       for (const req of required) {
         if (!content.includes(req)) {
           checks.push({
-            protocol: 'artifact-handling',
+            protocol: "artifact-handling",
             passed: false,
             message: `gitignore missing: ${req}`,
-          })
+          });
         }
       }
     }
-    const gitattributesPath = '.gitattributes'
-    const hasGitattributes = await fileExists(gitattributesPath)
+    const gitattributesPath = `${directory}/.gitattributes`;
+    const hasGitattributes = await fileExists(gitattributesPath);
     if (!hasGitattributes) {
       checks.push({
-        protocol: 'gitattributes',
+        protocol: "gitattributes",
         passed: false,
-        message: '.gitattributes missing (recommend: * text=auto eol=lf)',
-      })
+        message: ".gitattributes missing (recommend: * text=auto eol=lf)",
+      });
     }
-    return checks
+    return checks;
   },
 
-  'pre-commit': async (_directory: string, _editedFiles: string[], _state: any) => {
-    const checks = []
-    const precommitPath = '.pre-commit-config.yaml'
-    const huskyPath = '.husky/pre-commit'
-    const hasPrecommit = await fileExists(precommitPath)
-    const hasHusky = await fileExists(huskyPath)
+  "pre-commit": async (directory) => {
+    const checks: ProtocolCheck[] = [];
+    const precommitPath = `${directory}/.pre-commit-config.yaml`;
+    const huskyPath = `${directory}/.husky/pre-commit`;
+    const hasPrecommit = await fileExists(precommitPath);
+    const hasHusky = await fileExists(huskyPath);
     if (!hasPrecommit && !hasHusky) {
       checks.push({
-        protocol: 'pre-commit',
+        protocol: "pre-commit",
         passed: false,
-        message: 'No pre-commit hooks configured (pre-commit or husky)',
-      })
-    } else {
-      if (hasPrecommit) {
-        const content = await readFile(precommitPath, 'utf-8')
-        const required = ['formatter', 'linter', 'secret']
-        for (const req of required) {
-          if (!content.toLowerCase().includes(req)) {
-            checks.push({
-              protocol: 'pre-commit',
-              passed: false,
-              message: `Pre-commit may lack ${req} hook`,
-            })
-          }
+        message: "No pre-commit hooks configured (pre-commit or husky)",
+      });
+    } else if (hasPrecommit) {
+      const content = await readFile(precommitPath, "utf-8");
+      const required = ["formatter", "linter", "secret"];
+      for (const req of required) {
+        if (!content.toLowerCase().includes(req)) {
+          checks.push({
+            protocol: "pre-commit",
+            passed: false,
+            message: `Pre-commit may lack ${req} hook`,
+          });
         }
       }
     }
-    return checks
+    return checks;
   },
 
-  'cross-team': async (_directory: string, _editedFiles: string[], _state: any) => {
-    const checks = []
-    const changesPath = 'CHANGES_REQUIRED.md'
-    const hasChanges = await fileExists(changesPath)
+  "cross-team": async (directory) => {
+    const checks: ProtocolCheck[] = [];
+    const changesPath = `${directory}/CHANGES_REQUIRED.md`;
+    const hasChanges = await fileExists(changesPath);
     if (hasChanges) {
-      const content = await readFile(changesPath, 'utf-8')
+      const content = await readFile(changesPath, "utf-8");
       const unresolved = content
-        .split('## ')
-        .filter((s: string) => s.includes('Priority:') && !s.includes('Resolved:')).length
+        .split("## ")
+        .filter((s) => s.includes("Priority:") && !s.includes("Resolved:")).length;
       if (unresolved > 0) {
         checks.push({
-          protocol: 'cross-team',
+          protocol: "cross-team",
           passed: false,
           message: `${unresolved} unresolved cross-team requirements in CHANGES_REQUIRED.md`,
-        })
+        });
       }
     }
-    return checks
+    return checks;
   },
 
-  'library-selection': async (_directory: string, editedFiles: string[], _state: any) => {
-    const checks = []
-    if (_state.currentPhase === 'PLAN') {
-      const planFiles = editedFiles.filter((f) => f.includes('plan') || f.includes('Plan'))
-      if (planFiles.length > 0) {
-        checks.push({
-          protocol: 'library-selection',
-          passed: true,
-          message:
-            'PLAN phase - if adding new dependencies, verify library selection protocol (value density, maintenance, security, type safety, license, migration path)',
-        })
-      }
-    }
-    if (_state.currentPhase === 'PATCH' || _state.currentPhase === 'DOCS') {
-      const depFiles = ['package.json', 'pyproject.toml', 'Cargo.toml', 'go.mod', 'pom.xml']
-      for (const depFile of depFiles) {
-        if (
-          editedFiles.includes(depFile) ||
-          editedFiles.some((f) => f.startsWith(depFile.replace('.json', '').replace('.toml', '')))
-        ) {
-          checks.push({
-            protocol: 'library-selection',
-            passed: true,
-            message: 'Dependency file modified - verify library selection protocol was followed',
-          })
-        }
-      }
-    }
-    return checks
-  },
-
-  'spec-fileExists': async (_directory: string, _editedFiles: string[], state: any) => {
-    const checks = []
-    const specFile = 'SPEC.md'
-    const hasSpec = await fileExists(specFile)
-    const specVersion = state.specVersion
+  "spec-fileExists": async (directory, _editedFiles, state) => {
+    const checks: ProtocolCheck[] = [];
+    const specFile = `${directory}/SPEC.md`;
+    const hasSpec = await fileExists(specFile);
+    const specVersion = state.specVersion;
     if (!hasSpec || !specVersion) {
       checks.push({
-        protocol: 'spec',
+        protocol: "spec",
         passed: false,
-        message: 'No SPEC.md or spec_version not set - DRIFT not applicable',
-      })
+        message: "No SPEC.md or spec_version not set - DRIFT not applicable",
+      });
     }
-    return checks
+    return checks;
   },
+};
 
-  'review-complete': async (_directory: string, _editedFiles: string[], _state: any) => {
-    return [
-      {
-        protocol: 'review',
-        passed: true,
-        message: 'Verify REVIEW decision section confirmed in session state',
-      },
-    ]
-  },
-
-  'plan-approved': async (_directory: string, _editedFiles: string[], _state: any) => {
-    return [{ protocol: 'plan', passed: true, message: 'Verify PLAN approval in session state' }]
-  },
-
-  'rewrite-contract': async (_directory: string, _editedFiles: string[], _state: any) => {
-    return [
-      {
-        protocol: 'rewrite-contract',
-        passed: true,
-        message: 'Verify rewrite contract complete in session state',
-      },
-    ]
-  },
-
-  discovery: async (_directory: string, _editedFiles: string[], _state: any) => {
-    return [
-      {
-        protocol: 'discovery',
-        passed: true,
-        message: 'Run relevance discovery for directory/glob targets',
-      },
-    ]
-  },
-
-  'api-design': async (_directory: string, editedFiles: string[], _state: any) => {
-    const checks = []
-    const apiFiles = editedFiles.filter(
-      (f) =>
-        f.includes('api') ||
-        f.includes('route') ||
-        f.includes('endpoint') ||
-        f.includes('controller') ||
-        f.includes('handler') ||
-        f.includes('openapi')
-    )
-    if (apiFiles.length > 0) {
-      checks.push({
-        protocol: 'api-design',
-        passed: true,
-        message: 'API files modified - verify API architecture protocol',
-      })
-    }
-    return checks
-  },
-
-  'code-decision-ladder': async (_directory: string, editedFiles: string[], _state: any) => {
-    const checks = []
-    if (editedFiles.length > 0) {
-      checks.push({
-        protocol: 'code-decision-ladder',
-        passed: true,
-        message:
-          "REVIEW/PATCH: Verify new code doesn't duplicate existing utilities (grep), stdlib, or installed deps (H28). Check existing code -> stdlib -> installed deps -> then write new.",
-      })
-    }
-    return checks
-  },
-
-  'library-first': async (directory: string, editedFiles: string[], _state: any) => {
-    const checks = []
-    if (editedFiles.length > 0) {
-      const packageJsonPath = `${directory}/package.json`
-      const hasPackageJson = await fileExists(packageJsonPath)
-      if (hasPackageJson) {
-        const pkg = JSON.parse(await readFile(packageJsonPath, 'utf-8'))
-        const allDeps = { ...pkg.dependencies, ...pkg.devDependencies }
-        const patterns = [
-          {
-            pattern: /date-?fns|dayjs|moment|luxon/i,
-            lib: 'date-fns/dayjs/luxon',
-            desc: 'date parsing/formatting',
-          },
-          { pattern: /zod|yup|joi|valibot/i, lib: 'zod/yup/valibot', desc: 'validation' },
-          { pattern: /lodash|ramda|underscore/i, lib: 'lodash/ramda', desc: 'utility functions' },
-          { pattern: /axios|ky|got|fetch/i, lib: 'axios/ky/native fetch', desc: 'HTTP client' },
-          {
-            pattern: /clsx|classnames|tailwind-merge/i,
-            lib: 'clsx/tailwind-merge',
-            desc: 'className composition',
-          },
-          {
-            pattern: /uuid|nanoid|crypto\.randomUUID/i,
-            lib: 'uuid/nanoid/crypto.randomUUID',
-            desc: 'ID generation',
-          },
-          {
-            pattern: /zustand|jotai|redux|recoil/i,
-            lib: 'zustand/jotai/redux',
-            desc: 'state management',
-          },
-          {
-            pattern: /react-hook-form|formik|zod/i,
-            lib: 'react-hook-form/zod',
-            desc: 'forms + validation',
-          },
-          { pattern: /date-fns-tz|timezone/i, lib: 'date-fns-tz', desc: 'timezone handling' },
-          {
-            pattern: /decimal\.js|big\.js|bignumber\.js/i,
-            lib: 'decimal.js',
-            desc: 'precision math',
-          },
-        ]
-        for (const { pattern, lib, desc } of patterns) {
-          if (pattern.test(JSON.stringify(allDeps))) {
-            checks.push({
-              protocol: 'library-first',
-              passed: true,
-              message: `H14: ${lib} installed for ${desc} - verify new code uses it instead of hand-rolling`,
-            })
-          }
-        }
-      }
-    }
-    return checks
-  },
-}
-
-async function checkProtocols(state: ProtocolState, directory: string) {
-  const requiredProtocols =
-    PHASE_TRANSITIONS[state.currentPhase as keyof typeof PHASE_TRANSITIONS] || []
-  const allChecks = []
+async function checkProtocols(state: ProtocolState, directory: string): Promise<ProtocolCheck[]> {
+  const requiredProtocols = PHASE_TRANSITIONS[state.currentPhase] ?? [];
+  const allChecks: ProtocolCheck[] = [];
 
   for (const protocol of requiredProtocols) {
-    if (state.protocolsChecked.has(protocol)) continue
-    const checkFn = PROTOCOL_CHECKS[protocol as keyof typeof PROTOCOL_CHECKS]
-    if (checkFn) {
-      const checks = await checkFn(directory, state.editedFiles, state)
-      allChecks.push(...checks)
-      state.protocolsChecked.add(protocol)
-    }
+    if (state.protocolsChecked.has(protocol)) continue;
+    const checkFn = PROTOCOL_CHECKS[protocol];
+    if (!checkFn) continue;
+    const checks = await checkFn(directory, state.editedFiles, state);
+    allChecks.push(...checks);
+    state.protocolsChecked.add(protocol);
   }
 
-  return allChecks
+  return allChecks;
 }
 
 // Credential sanitization helpers (H1 compliance)
-function sanitizeGitRemoteGetUrl(name: string): string {
-  return `git remote get-url ${name} | ForEach-Object { $_ -replace '://[^/@]*@', '://<redacted>@' }`
-}
-
 function sanitizeGitPushOutput(output: string): string {
   return output
-    .replace(/^To\s+https?:\/\/\S+$/gm, 'To <url>')
-    .replace(/oauth2:[^@\s]+@/g, 'oauth2:<token>@')
-    .replace(/x-access-token:[^@\s]+@/g, 'x-access-token:<token>@')
-    .replace(/https?:\/\/[^@\s]+@/g, 'https://<redacted>@')
+    .replace(/^To\s+https?:\/\/\S+$/gm, "To <url>")
+    .replace(/oauth2:[^@\s]+@/g, "oauth2:<token>@")
+    .replace(/x-access-token:[^@\s]+@/g, "x-access-token:<token>@")
+    .replace(/https?:\/\/[^@\s]+@/g, "https://<redacted>@");
 }
 
-function sanitizeGitRemoteVerboseOutput(output: string): string {
-  return output
-    .replace(/^(\S+)\s+https?:\/\/[^\s]+\s+\(fetch\)/gm, '$1 (fetch)')
-    .replace(/^(\S+)\s+https?:\/\/[^\s]+\s+\(push\)/gm, '$1 (push)')
+function readStringField(input: unknown, key: string): string | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  const value = (input as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : undefined;
 }
 
-function sanitizeGitRemoteGetUrlOutput(output: string): string {
-  return output.replace(/:\/\/[^/@]*@/g, '://<redacted>@')
+function readDataString(event: unknown, key: string): string | undefined {
+  if (typeof event !== "object" || event === null) return undefined;
+  const data = (event as Record<string, unknown>).data;
+  if (typeof data !== "object" || data === null) return undefined;
+  const value = (data as Record<string, unknown>)[key];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-export default async ({
-  client,
-  $,
-  project,
-  directory,
-  worktree,
-}: {
-  client: any
-  $: any
-  project: any
-  directory: string
-  worktree: string
-}) => {
-  return {
-    'tool.execute.before': async (input: { tool: string; args: any }, output: { args: any }) => {
-      if (input.tool !== 'bash') return
+/** Narrows the mutable V2 tool input bag to its shell command argument. */
+function readCommand(event: { input: unknown }): { set: (next: string) => void; raw: string } | undefined {
+  if (typeof event.input !== "object" || event.input === null) return undefined;
+  const args = event.input as { command?: unknown };
+  const raw = String(args.command ?? "").trim();
+  return { set: (next: string) => { args.command = next; }, raw };
+}
 
-      const cmd = (input.args?.command || '').trim()
+export default Plugin.define({
+  id: "baba-protocol-enforce",
 
-      // 1. git remote -v → rewrite to git remote (names only)
-      if (cmd === 'git remote -v') {
-        output.args.command = 'git remote'
-        return
-      }
+  setup(ctx) {
+    const directory = ctx.location.directory;
+    const log = createDebug("baba-protocol-enforce");
 
-      // 2. git remote get-url <name> → sanitize via PowerShell
-      const getUrlMatch = cmd.match(/^git remote get-url\s+(\S+)$/)
-      if (getUrlMatch) {
-        const name = getUrlMatch[1]
-        output.args.command = sanitizeGitRemoteGetUrl(name)
-        return
-      }
-    },
+    void log.debug("plugin initialized", { directory, phaseTransitions: PHASE_TRANSITIONS });
 
-    'tool.execute.after': async (
-      input: { tool: string; args: any },
-      output: { output: string }
-    ) => {
-      if (input.tool !== 'bash') return
+    void subscribeToEvents(ctx.event.subscribe(), async (event) => {
+      if (event.type !== "session.created" && event.type !== "session.deleted") return;
+      const sessionId = readDataString(event, "sessionID");
+      if (!sessionId) return;
 
-      const cmd = (input.args?.command || '').trim()
-      let out = output.output || ''
-
-      // Belt-and-suspenders: sanitize git remote -v output if it slipped through
-      if (cmd === 'git remote -v') {
-        out = sanitizeGitRemoteVerboseOutput(out)
-      }
-
-      // Sanitize git push output
-      if (cmd.startsWith('git push')) {
-        out = sanitizeGitPushOutput(out)
-      }
-
-      // Sanitize git remote get-url output
-      if (cmd.match(/^git remote get-url\s+/)) {
-        out = sanitizeGitRemoteGetUrlOutput(out)
-      }
-
-      output.output = out
-    },
-
-    event: async ({ event }: { event: any }) => {
-      const sessionId = event.properties?.sessionID
-      if (!sessionId) return
-
-      let state = protocolStates.get(sessionId)
-      if (!state) {
-        state = {
+      if (event.type === "session.created") {
+        protocolStates.set(sessionId, {
           sessionId,
-          currentPhase: 'STARTUP',
+          currentPhase: "STARTUP",
           specVersion: null,
           hasSpec: false,
           editedFiles: [],
           protocolsChecked: new Set(),
           planVersion: 1,
-        }
-        protocolStates.set(sessionId, state)
+        });
+        await log.info("session created", { session: sessionId, phase: "STARTUP" });
+        return;
       }
 
-      if (event.type === 'session.created') {
-        state.currentPhase = 'STARTUP'
-        state.protocolsChecked.clear()
-        state.planVersion = 1
-        console.log(`[protocol-enforce] Session ${sessionId} created, phase: STARTUP`)
-        return
+      void log.debug("session deleted, cleaning up", { session: sessionId });
+      protocolStates.delete(sessionId);
+    });
+
+    void ctx.tool.transform((editor) => {
+      editor.add({
+        name: "baba_protocol_enforce_debug",
+        description: "Debug baba-protocol-enforce plugin: dump internal state.",
+        input: {
+          type: "object",
+          properties: {
+            action: {
+              type: "string",
+              enum: ["state", "sessions", "protocols"],
+              default: "state",
+              description:
+                "What to dump: state (all), sessions (protocol states per session), protocols (phase transition config)",
+            },
+          },
+        },
+        async execute(input: unknown) {
+          const action = readStringField(input, "action") ?? "state";
+          if (action === "sessions") {
+            const sessions: Record<string, unknown> = {};
+            for (const [id, state] of protocolStates) {
+              sessions[id] = {
+                sessionId: state.sessionId,
+                currentPhase: state.currentPhase,
+                specVersion: state.specVersion,
+                hasSpec: state.hasSpec,
+                editedFiles: state.editedFiles,
+                protocolsChecked: [...state.protocolsChecked],
+                planVersion: state.planVersion,
+              };
+            }
+            return { output: JSON.stringify(sessions, null, 2) };
+          }
+          if (action === "protocols") {
+            return { output: JSON.stringify({ phaseTransitions: PHASE_TRANSITIONS }, null, 2) };
+          }
+          await log.stateDump("baba-protocol-enforce", {
+            sessionCount: protocolStates.size,
+            sessions: Object.fromEntries(protocolStates),
+            phaseTransitions: PHASE_TRANSITIONS,
+          });
+          return { output: "State dumped to debug outputs (console, file, client.app.log)" };
+        },
+      });
+    });
+
+    void ctx.tool.hook("execute.before", async (event) => {
+      if (event.tool !== "bash") return;
+
+      const command = readCommand(event);
+      if (!command) return;
+      const cmd = command.raw;
+
+      // git remote -v / get-url: block via tokenized shell matching, so
+      // `cd /repo && git remote -v` and `git remote -v | cat` cannot evade.
+      if (/(^|[;&|]\s*)git\b[^;&|]*\bremote\b[^;&|]*\s-v\b/.test(cmd)) {
+        await log.debug("blocking git remote -v, replacing with git remote", { command: cmd });
+        command.set("git remote");
+        return;
+      }
+      if (/(^|[;&|]\s*)git\b[^;&|]*\bremote\b[^;&|]*\bget-url\b/.test(cmd)) {
+        await log.warn("blocking git remote get-url", { command: cmd });
+        throw new Error(
+          "H1: `git remote get-url` is blocked -- remote URLs embed OAuth2/PAT tokens. " +
+            "Use `git remote` (names only). If you need to verify a URL shape, ask the user.",
+        );
+      }
+    });
+
+    void ctx.tool.hook("execute.after", async (event) => {
+      if (event.tool !== "bash") return;
+      if (event.status !== "completed") return;
+
+      const command = readCommand(event);
+      if (!command) return;
+      if (!/^(|[;&|]\s*)git\b[^;&|]*\bpush\b/.test(command.raw)) return;
+
+      const result = event.result as { output?: unknown; content?: unknown };
+      const out = typeof result?.output === "string" ? result.output : undefined;
+      if (out === undefined) return;
+
+      await log.debug("sanitizing git push output", { command: command.raw });
+      // Result fields are readonly, so the sanitized text goes back through a
+      // fresh object rather than an in-place mutation.
+      (event as { result: unknown }).result = { ...result, output: sanitizeGitPushOutput(out) };
+    });
+
+    void ctx.session.hook("context", async (event) => {
+      const sessionId = event.sessionID;
+      if (typeof sessionId !== "string" || sessionId.length === 0) return;
+      if (!Array.isArray(event.messages)) return;
+
+      const state = protocolStates.get(sessionId);
+      if (!state) return;
+
+      updatePhaseFromMessages(sessionId, event.messages);
+
+      const newPhase = getCurrentPhase(sessionId);
+      if (!newPhase || newPhase === state.currentPhase) return;
+
+      const previousPhase = state.currentPhase;
+      state.currentPhase = newPhase;
+      state.protocolsChecked.clear();
+
+      await log.info("phase transition", { session: sessionId, from: previousPhase, to: newPhase });
+
+      // Signal PLAN v1 start at REVIEW -> PLAN transition
+      if (previousPhase === "REVIEW" && newPhase === "PLAN") {
+        state.planVersion = 1;
+        await log.info("REVIEW->PLAN transition, planVersion=1", { session: sessionId });
       }
 
-      if (event.type === 'session.deleted') {
-        protocolStates.delete(sessionId)
-        console.log(`[protocol-enforce] Session ${sessionId} deleted`)
-        return
-      }
-    },
-
-    'experimental.chat.messages.transform': async (input: any, output: { messages: any[] }) => {
-      const sessionId = input.sessionID ?? input.session_id
-      if (!sessionId) return
-
-      const state = protocolStates.get(sessionId)
-      if (!state) return
-
-      updatePhaseFromMessages(sessionId, output.messages)
-
-      const newPhase = getCurrentPhase(sessionId)
-      if (!newPhase || newPhase === state.currentPhase) return
-
-      const previousPhase = state.currentPhase
-      state.currentPhase = newPhase
-      state.protocolsChecked.clear()
-
-      console.log(
-        `[protocol-enforce] Session ${sessionId} phase transition: ${previousPhase} -> ${newPhase}`
-      )
-
-      // Signal PLAN v1 start at REVIEW → PLAN transition
-      if (previousPhase === 'REVIEW' && newPhase === 'PLAN') {
-        state.planVersion = 1
-        console.log(
-          '[protocol-enforce] REVIEW→PLAN: planVersion=1 (prompt-system-loader will bump to 2)'
-        )
-      }
-
-      const checks = await checkProtocols(state, directory)
-      const failed = checks.filter((c) => !c.passed)
+      const checks = await checkProtocols(state, directory);
+      const failed = checks.filter((c) => !c.passed);
 
       if (failed.length > 0) {
-        console.log(
-          `[protocol-enforce] Protocol checks failed for ${newPhase}:`,
-          failed.map((f) => `${f.protocol}: ${f.message}`).join(', ')
-        )
+        await log.warn("protocol checks failed", {
+          session: sessionId,
+          phase: newPhase,
+          failed: failed.map((f) => `${f.protocol}: ${f.message}`),
+        });
       }
-    },
-  }
-}
+    });
+
+    return () => {
+      protocolStates.clear();
+    };
+  },
+});

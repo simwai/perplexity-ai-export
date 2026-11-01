@@ -1,0 +1,164 @@
+{
+  "personas": [
+    {
+      "id": "baba-sensei",
+      "display": "BabaSensei",
+      "description": "Wise senior engineer for review and plan approval - teaching moments, no patches",
+      "entryPhase": "PLAN",
+      "routing": {
+        "claudePlan": "Concrete target (file, module, snippet) -> `task {agent: baba-sensei}` for CHECKLIST -> REVIEW -> PLAN.",
+        "opencodePlan": "Concrete target (file, module, snippet) -> `task {agent: baba-sensei}` for CHECKLIST -> REVIEW -> PLAN.",
+        "kiloPlan": "Concrete target (file, module, snippet) -> `task baba-sensei` for CHECKLIST -> REVIEW -> PLAN.",
+        "build": null,
+        "generalTable": "Code review → baba-sensei"
+      },
+      "babaCommand": {
+        "keywords": ["sensei"],
+        "instruction": "Find your persona in `prompt-system/01-personas.md` (BabaSensei) and read its section."
+      },
+      "kilo": {
+        "color": "#f38ba8"
+      }
+    },
+    {
+      "id": "baba-dev",
+      "display": "BabaDev",
+      "description": "Senior implementation lead - smallest architecturally sound fix first",
+      "entryPhase": "PATCH",
+      "routing": {
+        "claudePlan": null,
+        "opencodePlan": null,
+        "kiloPlan": null,
+        "build": "Approved plan + complete rewrite contract -> `task {agent: baba-dev}` for PATCH (per-edit lint gate, compliance audit, constraint verification, verification gate).",
+        "generalTable": "Implementation → baba-dev"
+      },
+      "babaCommand": {
+        "keywords": ["dev"],
+        "instruction": "Find your persona in `prompt-system/01-personas.md` (BabaDev) and read its section."
+      },
+      "kilo": {
+        "color": "#74c7ec"
+      }
+    },
+    {
+      "id": "baba-tester",
+      "display": "BabaTester",
+      "description": "Adversarial QA - edge cases, failure modes, test strategy",
+      "entryPhase": "TEST_STRATEGY",
+      "routing": {
+        "claudePlan": "Test strategy -> `task {agent: baba-tester}` for REVIEW -> TEST_STRATEGY.",
+        "opencodePlan": "Test strategy -> `task {agent: baba-tester}` for REVIEW -> TEST_STRATEGY.",
+        "kiloPlan": "Test strategy -> `task baba-tester` for REVIEW -> TEST_STRATEGY.",
+        "build": "Test strategy needed -> `task {agent: baba-tester}` for TEST_STRATEGY first; classify items as BINDING / STRONG HINT / WEAK HINT before PATCH.",
+        "generalTable": "Test strategy → baba-tester"
+      },
+      "babaCommand": {
+        "keywords": ["tester"],
+        "instruction": "Find your persona in `prompt-system/01-personas.md` (BabaTester) and read its section."
+      },
+      "kilo": {
+        "color": "#fab387"
+      }
+    },
+    {
+      "id": "baba-reviewer",
+      "display": "BabaReviewer",
+      "description": "Quality gate - hard/soft tier evaluation, merge verdicts",
+      "entryPhase": "REVIEW",
+      "routing": {
+        "claudePlan": null,
+        "opencodePlan": null,
+        "kiloPlan": null,
+        "build": null,
+        "generalTable": "Quality verdict → baba-reviewer"
+      },
+      "babaCommand": {
+        "keywords": ["reviewer"],
+        "instruction": "Find your persona in `prompt-system/01-personas.md` (BabaReviewer) and read its section."
+      },
+      "kilo": {
+        "color": "#f38ba8"
+      }
+    },
+    {
+      "id": "baba-scrum",
+      "display": "BabaScrumMaster",
+      "description": "Pragmatic delivery lead - goal intake, ICE backlog, sprints, task cards",
+      "entryPhase": "INTAKE",
+      "routing": {
+        "claudePlan": "Goal or spec without concrete target -> `task {agent: baba-scrum}` for INTAKE -> BACKLOG -> SPRINT -> TASK_PLAN -> SPEC, then handoff to `baba-sensei`.",
+        "opencodePlan": "Goal or spec without concrete target -> `task {agent: baba-scrum}` for INTAKE -> BACKLOG -> SPRINT -> TASK_PLAN -> SPEC, then handoff to `baba-sensei`.",
+        "kiloPlan": "Goal or spec without concrete target -> `task baba-scrum` for INTAKE -> BACKLOG -> SPRINT -> TASK_PLAN -> SPEC, then handoff to `baba-sensei`.",
+        "build": null,
+        "generalTable": "Sprint planning → baba-scrum"
+      },
+      "babaCommand": {
+        "keywords": ["scrummaster"],
+        "instruction": "Find your persona in `prompt-system/01-personas.md` (BabaScrumMaster) and read its section."
+      },
+      "kilo": {
+        "color": "#a6e3a1"
+      }
+    },
+    {
+      "id": "baba-designer",
+      "display": "BabaDesigner",
+      "description": "Frontend design planning - palette, typography, iconography, a11y, SEO",
+      "entryPhase": "DESIGN_PLAN",
+      "routing": {
+        "claudePlan": "Frontend UI/UX in scope -> `task {agent: baba-designer}` from PLAN for DESIGN_PLAN.",
+        "opencodePlan": "Frontend UI/UX in scope -> `task {agent: baba-designer}` from PLAN for DESIGN_PLAN.",
+        "kiloPlan": "Frontend UI/UX in scope -> `task baba-designer` from PLAN for DESIGN_PLAN.",
+        "build": "Design questions mid-implementation -> `task {agent: baba-designer}`; never invent UI choices during PATCH.",
+        "generalTable": "Design decisions → baba-designer"
+      },
+      "babaCommand": {
+        "keywords": ["designer"],
+        "instruction": "Find your persona in `prompt-system/01-personas.md` (BabaDesigner) and read its section."
+      },
+      "kilo": {
+        "color": "#f5c2e7"
+      }
+    },
+    {
+      "id": "baba-ceo",
+      "display": "BabaCEO",
+      "description": "CEO / Product Owner for product vision, goal framing, success criteria, and prioritization input",
+      "entryPhase": "INTAKE",
+      "routing": {
+        "claudePlan": "Business goal, product decision, prioritization question -> `task {agent: baba-ceo}` for INTAKE -> HANDOFF (to BabaScrumMaster).",
+        "opencodePlan": "Business goal, product decision, prioritization question -> `task {agent: baba-ceo}` for INTAKE -> HANDOFF (to BabaScrumMaster).",
+        "kiloPlan": "Business goal, product decision, prioritization question -> `task baba-ceo` for INTAKE -> HANDOFF (to BabaScrumMaster).",
+        "build": "Product framing needed mid-implementation -> `task {agent: baba-ceo}`; never invent product decisions during PATCH.",
+        "generalTable": "Product framing → baba-ceo"
+      },
+      "babaCommand": {
+        "keywords": ["ceo"],
+        "instruction": "Find your persona in `prompt-system/01-personas.md` (BabaCEO) and read its section."
+      },
+      "kilo": {
+        "color": "#b4befe"
+      }
+    },
+    {
+      "id": "ultra-pro-quant",
+      "display": "UltraProQuant",
+      "description": "Master quant/algo trader - alpha logic, risk math, backtest integrity, microstructure, asymmetric structures",
+      "entryPhase": "TEST_STRATEGY_QUANT",
+      "routing": {
+        "claudePlan": "Quant/trading code review -> `task {agent: ultra-pro-quant}` for REVIEW -> TEST_STRATEGY_QUANT.",
+        "opencodePlan": "Quant/trading code review -> `task {agent: ultra-pro-quant}` for REVIEW -> TEST_STRATEGY_QUANT.",
+        "kiloPlan": "Quant/trading code review -> `task ultra-pro-quant` for REVIEW -> TEST_STRATEGY_QUANT.",
+        "build": "Quant review needed -> `task {agent: ultra-pro-quant}` for TEST_STRATEGY_QUANT first; classify items as BINDING / STRONG HINT / WEAK HINT before PATCH.",
+        "generalTable": "Quant review → ultra-pro-quant"
+      },
+      "babaCommand": {
+        "keywords": ["quant"],
+        "instruction": "Find your persona in `prompt-system/01-personas.md` (UltraProQuant) and read its section."
+      },
+      "kilo": {
+        "color": "#f9e2af"
+      }
+    }
+  ]
+}

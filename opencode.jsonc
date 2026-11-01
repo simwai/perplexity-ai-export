@@ -1,4 +1,4 @@
-﻿{
+{
 // opencode-native config for the Baba prompt system.
 // Inert for other agents — AGENTS.md + prompt-system/
 // remain the portable copy-paste unit. This file only affects opencode.
@@ -6,28 +6,37 @@
 
   // Guarantees the system core is in every opencode session without relying
   // on the model choosing to read it. Mirrors the AGENTS.md startup instruction.
-  // The system is merged (9 files in prompt-system/ plus AGENTS.md; was 39: bootstrap.txt + 38 modules; 2026-08-31 cycle-removal pass,
-  // then restoration pass to 9 files). All files are pinned so module loading is
-  // fully deterministic. Phase-specific additions are diligence-loaded by the
-  // agent reading 00-system.md's load rules.
-  // Entries are explicit paths, never globs.
+  // Entries here are explicit paths, never globs.
   // AGENTS.md is the sole entry point; prompt-system/ files follow its load order.
+  //
+  // This array pins ONLY the always-load [core] tier:
+  // AGENTS.md + prompt-system/00-system.md, 11-triggers.md, 01-personas.md,
+  // 02-decision-prompts.md, 03-output-and-state.md, 04-rubrics.md, 05-impl-style.md.
+  // The full tier list lives in prompt-system/system-manifest.json (loadOrder.always).
+  //
+  // Conditional tiers ([review], [stack], [designer], [doc], [logical], [domain])
+  // are deliberately NOT pinned -- they are loaded just-in-time at phase entry
+  // per 00-system.md's load order, so pinning them would load the whole corpus
+  // into every session. 11-triggers.md stays pinned: it holds every canonical
+  // trigger definition (T-01..T-27), so omitting it silently disables routing.
   "instructions": [
     "AGENTS.md",
     "prompt-system/00-system.md",
+    "prompt-system/11-triggers.md",
     "prompt-system/01-personas.md",
     "prompt-system/02-decision-prompts.md",
     "prompt-system/03-output-and-state.md",
     "prompt-system/04-rubrics.md",
-    "prompt-system/05-impl-style.md",
-    "prompt-system/06-misc.md",
-    "prompt-system/07-protocols.md",
-    "prompt-system/08-plan-actual-gate.md"
+    "prompt-system/05-impl-style.md"
   ],
 
   // Prefer the read-only BabaSensei planning path by default. The native Build
   // and Plan overrides in .opencode/agents/ orchestrate the role subagents below.
   "default_agent": "plan",
+
+  // Small model for background tasks (metadata generation, auto-titling, etc.)
+  // Uses Kilo's free step-5-preview (kilo3/kilo4 provider) - step-3.7-flash is dead
+  "small_model": "step-5-preview-free",
 
   // Loop protection: hard-stop repeated identical tool calls (doom loops).
   // opencode fires doom_loop detection on 3+ consecutive identical calls and
@@ -35,25 +44,52 @@
   // instead of auto-approving under permissive setups. Guards credit burn on
   // loop-prone models (Grok-class). Native opencode protection only.
   "permission": {
-    "doom_loop": "deny"
+    "doom_loop": "deny",
+    "git_remote": "deny",
+    "git_push_force": "deny",
+    "env_files": "deny",
+    "pem_files": "deny",
+    "key_files": "deny",
+    // memory-worth writes to a local sqlite DB and touches no shell or network;
+    // per-call approval prompts for a 13-tool memory server are pure noise.
+    "memory-worth_*": "allow"
   },
 
-// opencode plugins. @latest is fine for personal/dev use; pin a version
-// when reproducibility matters.
-"plugin": [
-    "opencode-vibeguard@latest",
-    "opencode-adaptive-thinking@latest",
-    "opencode-pty",
-    ".opencode/plugins/baba-reading-protocol.ts",
-    ".opencode/plugins/baba-protocol-enforce.ts",
+  // Plugin debug output needs no config here. The config schema sets
+  // additionalProperties: false and declares no `env` property, so an `env`
+  // block was silently dropped and never reached process.env -- that is why
+  // baba-debug.jsonl never appeared. .opencode/lib/baba-debug.ts now defaults
+  // the JSONL sink to %TEMP%\baba-debug.jsonl. Console and the in-app log
+  // viewer are always on. To retune, set these as real OS environment
+  // variables before launching opencode:
+  //   BABA_DEBUG_FILE    -- override the JSONL path
+  //   BABA_DEBUG_LEVEL   -- "debug" for the full trace incl. "plugin initialized"
+  //   BABA_DEBUG         -- comma-separated plugin names, or "" to disable
+  //   BABA_DEBUG_MAX_LINES -- on-disk rotation cap (default 10000)
+
+// opencode plugins. Renamed `plugin` -> `plugins` for OpenCode 1.19.0 (V2),
+// which reads only the plural key and silently drops the singular one.
+// `@latest` is fine for personal/dev use; pin a version when
+// reproducibility matters.
+// V2 plugins (translated from V1 npm packages) - loaded instead of V1 originals.
+"plugins": [
+    ".opencode/plugins/vibeguard-v2.ts",
+    ".opencode/plugins/adaptive-thinking-v2.ts",
+    ".opencode/plugins/pty-v2.ts",
+    ".opencode/plugins/autotitle-v2.ts",
     ".opencode/plugins/baba-prompt-system-loader.ts",
-    ".opencode/plugins/baba-convention-review.ts",
+    ".opencode/plugins/baba-protocol-enforce.ts",
     ".opencode/plugins/baba-system-reminder-override.ts",
-    ".opencode/plugins/memory-worth",
-    ".opencode/plugins/baba-goal-detect.ts",
     ".opencode/plugins/baba-bootstrap.ts",
-    ".opencode/plugins/baba-drift.ts",
     ".opencode/plugins/baba-lock-enforce.ts",
+    // memory-worth plugin disabled (2026-10-23): its 12 tools returned the V1
+    // `{ output }` shape, which the V2 tool runtime rejects when the tool
+    // declares no output schema ("Tool result declared output without an output
+    // schema", packages/core/src/tool/runtime.ts). Its tools now come from the
+    // memory-worth MCP server below, namespaced `memory-worth_*`, which
+    // behaves identically in opencode and Kilo. Re-enable this entry only
+    // together with a declared output schema in tools/v2-register.ts.
+    // ".opencode/packages/memory-worth",
     ".opencode/plugins/adaptive-temperature.ts",
     ".opencode/plugins/multi-model-consensus.ts"
   ],
@@ -83,6 +119,14 @@
     "arxiv": {
       "type": "local",
       "command": ["uvx", "arxiv-mcp-server"]
+    },
+    // memory-worth: the same 12 memory tools exposed over MCP so any MCP
+    // client can call them. Stdio transport; MEMORY_WORTH_DIR selects the
+    // .opencode/memory.db to use.
+    "memory-worth": {
+      "type": "local",
+      "command": ["npx", "tsx", ".opencode/packages/memory-worth/mcp-server.ts"],
+      "timeout": 30000
     },
     // Tier 2 — requires env key; omit if key is not set
     "exa": {

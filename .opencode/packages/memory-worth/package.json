@@ -1,0 +1,25 @@
+{
+  "name": "memory-worth",
+  "version": "0.1.0",
+  "description": "Memory plugin for opencode with trust scoring and governance, now also available as an MCP server",
+  "type": "module",
+  "bin": {
+    "memory-worth-mcp": "mcp-server.ts"
+  },
+  "scripts": {
+    "mcp": "node --experimental-strip-types mcp-server.ts",
+    "mcp:tsx": "tsx mcp-server.ts"
+  },
+  "dependencies": {
+    "@opencode-ai/plugin": "1.18.35",
+    "@opencode-ai/sdk": "1.18.35",
+    "@libsql/client": "^0.4.3",
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "zod": "^3.25 || ^4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "typescript": "^5.0.0",
+    "tsx": "^4.16.5"
+  }
+}
