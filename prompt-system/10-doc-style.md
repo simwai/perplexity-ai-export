@@ -30,7 +30,19 @@ TOCs are optional and generated manually with `markdown-toc` where a TOC adds na
 
 - **Depth**: Up to 3 heading levels (`--maxdepth=3`)
 - **First H1**: Not used as TOC anchor (`--no-first-h1`)
-- **Insertion**: `markdown-toc` only rewrites a file that already carries its TOC marker or an insertable position (`<!-- toc -->`). A file with no TOC is a style choice, not a lint failure.
+- **Insertion**: `markdown-toc` only rewrites a file that already carries its TOC marker or an insertable position (`
+
+<!-- toc -->
+
+- [Links versus path mentions](#links-versus-path-mentions)
+- [Emoji](#emoji)
+- [Mermaid Diagrams](#mermaid-diagrams)
+- [SVG Images](#svg-images)
+- [Markdown Linting](#markdown-linting)
+
+<!-- tocstop -->
+
+`). A file with no TOC is a style choice, not a lint failure.
 
 ## Links versus path mentions
 
