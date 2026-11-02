@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { slugify } from '../../src/export/sanitizer.js'
 import {
+  slugify,
   assertSafeFilename,
   safePathArg,
   safeLog,
