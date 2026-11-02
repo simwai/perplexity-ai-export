@@ -30,6 +30,14 @@ const CheckpointDataSchema = z.object({
 
 type CheckpointData = z.infer<typeof CheckpointDataSchema>
 
+/**
+ * Manages the persistent checkpoint file (discovery progress, discovered
+ * conversations, processed IDs). Reads/writes atomically via tmp-file + rename
+ * so a crash never leaves a half-written checkpoint.
+ *
+ * why: scraping is resumable; the checkpoint lets the user pause and resume
+ * without re-discovering or re-processing conversations already done.
+ */
 export class CheckpointManager {
   private readonly checkpointFilePath: string
   private readonly diagnosticsWriter: ApiDiagnosticsWriter

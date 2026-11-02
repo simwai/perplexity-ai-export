@@ -29,6 +29,15 @@ export interface ApiDiagnosticEntry {
 
 type DiagnosticsInput = Config | { readonly debug: boolean }
 
+/**
+ * Writes API diagnostic entries (failed zod parses, unknown response shapes)
+ * to `debug/api-diagnostics.jsonl`. Only active when `debug` is true.
+ *
+ * why: scraping depends on undocumented Perplexity endpoints whose response
+ * shapes change without notice. Diagnostics capture the raw response and zod
+ * error paths so maintainers can update schemas without reproducing the
+ * session. Redacts credentials before writing (H1).
+ */
 export class ApiDiagnosticsWriter {
   private readonly debug: boolean
 
@@ -36,6 +45,12 @@ export class ApiDiagnosticsWriter {
     this.debug = input.debug
   }
 
+  /**
+   * Appends a single diagnostic entry to the JSONL log. No-op when debug is false.
+   *
+   * why: callers fire-and-forget diagnostics; swallowing write failures keeps
+   * the scraping flow from being blocked by logging issues.
+   */
   async writeFailure(
     entry: Omit<ApiDiagnosticEntry, 'timestamp'> & { rawResponse?: string }
   ): Promise<Result<void, DiagnosticsWriteErrorInstance>> {
@@ -70,6 +85,10 @@ export class ApiDiagnosticsWriter {
   }
 }
 
+/**
+ * Strips credentials (user:pass@host, API keys, tokens, Bearer tokens) from a
+ * response body before it is logged.
+ */
 function sanitizeResponse(body: string): string {
   return body
     .replace(/\/\/(.+):(.+)@/, '//<redacted>:<redacted>@')
@@ -80,11 +99,18 @@ function sanitizeResponse(body: string): string {
     .replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer <redacted>')
 }
 
+/**
+ * Truncates a response body to `maxChars` (default 2000), appending a
+ * truncation marker when cut.
+ */
 function truncateResponse(body: string, maxChars = 2000): string {
   if (body.length <= maxChars) return body
   return body.slice(0, maxChars) + '...[truncated]'
 }
 
+/**
+ * Converts a Zod issue into a `ZodErrorDetail` record for diagnostic logging.
+ */
 function issueToDetail(issue: ZodIssue, rawResponse?: string): ZodErrorDetail {
   const path = issue.path.join('.')
   const code = issue.code
@@ -104,6 +130,13 @@ function issueToDetail(issue: ZodIssue, rawResponse?: string): ZodErrorDetail {
   }
 }
 
+/**
+ * Extracts zod error paths/details from a safeParse result or a ZodError.
+ * Returns undefined when the result is successful or not a zod error.
+ *
+ * why: callers need structured error paths to record which fields failed
+ * validation, without duplicating zod-error unwrapping at every call site.
+ */
 export function zodErrorPaths(result: unknown, rawResponse?: string): ZodErrorDetail[] | undefined {
   const sanitizedRaw = rawResponse ? truncateResponse(sanitizeResponse(rawResponse)) : undefined
 

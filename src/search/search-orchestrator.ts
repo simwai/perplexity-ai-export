@@ -22,6 +22,15 @@ export class ValidationError extends Error {
   }
 }
 
+/**
+ * Orchestrates search across three backends: ripgrep (exact text), vector
+ * store (semantic), and RAG (AI-generated answers). Modes: rg, vector, rag,
+ * and auto (picks vector vs ripgrep by query length).
+ *
+ * why: search has three distinct backends with different trade-offs
+ * (precision vs recall vs cost); a single orchestrator hides the mode-selection
+ * logic from callers and keeps the UI thin.
+ */
 export class SearchOrchestrator {
   private readonly rgSearch: RipgrepSearch
   private readonly vectorStore: VectorStore

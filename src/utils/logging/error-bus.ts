@@ -9,6 +9,14 @@ export interface AppError {
   timestamp: Date
 }
 
+/**
+ * Centralized error bus for the application. Emits 'error' events that the
+ * default listener routes through the structured logger with redaction.
+ *
+ * why: every catch site in the codebase used to call logger.error directly
+ * with inconsistent formatting; the bus centralizes emission so context,
+ * timestamp, and debug-mode error text are handled uniformly in one place.
+ */
 class ErrorBus extends EventEmitter {
   constructor() {
     super()
@@ -24,6 +32,13 @@ class ErrorBus extends EventEmitter {
     })
   }
 
+  /**
+   * Emits an error through the bus. The default listener logs it; additional
+   * listeners can be registered for telemetry or crash reporting.
+   *
+   * why: catch sites call emitError instead of logger.error directly, so the
+   * same error shape (message + optional error + context) flows everywhere.
+   */
   emitError(message: string, error?: unknown, context?: Record<string, unknown>): void {
     const appError: AppError = {
       message,

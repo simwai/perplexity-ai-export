@@ -7,16 +7,12 @@ import { ok, err, type Result, from } from 'super-result'
 import { z } from 'zod'
 import { ApiDiagnosticsWriter, zodErrorPaths } from '../utils/logging/api-diagnostics.js'
 
-// ─── Errors ──────────────────────────────────────────────────────────────────
-
 export class DiscoveryError extends BaseAppError {}
 export class ApiError extends BaseAppError {}
 
 type DiscoveryErrorInstance = InstanceType<typeof DiscoveryError>
 type ApiErrorInstance = InstanceType<typeof ApiError>
 export type DiscoveryApiError = DiscoveryErrorInstance | ApiErrorInstance
-
-// ─── Constants ───────────────────────────────────────────────────────────────
 
 const BASE_URL = 'https://www.perplexity.ai'
 const LIBRARY_URL = `${BASE_URL}/library`
@@ -79,8 +75,6 @@ const SUPPORTED_BLOCK_USE_CASES = [
   'navigation_results',
   'background_agents',
 ] as const
-
-// ─── Types ───────────────────────────────────────────────────────────────────
 
 interface Collection {
   uuid: string
@@ -180,8 +174,6 @@ const RawThreadSchema = z
   })
   .passthrough()
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
 function extractVersionFromUrl(url: string): string | null {
   const match = url.match(/[?&]version=([\d.]+)/)
   return match?.[1] ?? null
@@ -194,8 +186,6 @@ function rawThreadToConversationMeta(thread: RawThread): DiscoveredConversationM
     url: `${BASE_URL}/search/${thread.slug}`,
   }
 }
-
-// ─── Version Detection ───────────────────────────────────────────────────────
 
 async function detectApiVersion(page: Page): Promise<Result<string, DiscoveryErrorInstance>> {
   const result = await from(async () => {
@@ -216,8 +206,6 @@ async function detectApiVersion(page: Page): Promise<Result<string, DiscoveryErr
   return ok(result.value)
 }
 
-// ─── Page Readiness ──────────────────────────────────────────────────────────
-
 /**
  * Wait until the library page has finished its initialization network burst.
  * /rest/userinfo fires at library load, well after /api/auth/session, ensuring
@@ -236,8 +224,6 @@ async function waitForLibraryReady(page: Page, timeout = 12_000): Promise<void> 
 
   await page.waitForTimeout(PAGE_READY_BUFFER_MS)
 }
-
-// ─── API Fetching ────────────────────────────────────────────────────────────
 
 async function fetchThreadBatch(
   page: Page,
@@ -414,8 +400,6 @@ async function fetchFirstBatch(
   )
 }
 
-// ─── Main Discovery ──────────────────────────────────────────────────────────
-
 export class LibraryDiscovery {
   constructor(private readonly diagnosticsWriter: ApiDiagnosticsWriter) {}
 
@@ -522,7 +506,6 @@ export class LibraryDiscovery {
   }
 }
 
-// ─── Single-Thread Fetch (used by ConversationExtractor) ─────────────────────
 //
 // Calls GET /rest/thread/{uuid} directly via the page's authenticated context.
 // This replaces the previous approach of navigating to /search/{slug} and

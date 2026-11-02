@@ -1,10 +1,20 @@
 import { logger } from '../utils/logging/logger.js'
 
+/**
+ * Renders one help action (name + description) to the logger.
+ */
 function logAction(actionName: string, actionDescription: string): void {
   logger.info(`  ${actionName}`)
   logger.info(`    ${actionDescription}\n`)
 }
 
+/**
+ * Prints the interactive help screen: available commands, chat/search tips,
+ * and benchmark instructions.
+ *
+ * why: users discover commands through this screen; keeping it in one
+ * function means the menu text stays in sync with the commands in index.ts.
+ */
 export function showHelp(): void {
   logger.info('\n📚 Available Actions:\n')
 

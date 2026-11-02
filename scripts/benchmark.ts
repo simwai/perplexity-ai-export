@@ -16,6 +16,14 @@ const BENCHMARK_QUERIES = [
   'What architecture decisions did I make?',
 ]
 
+/**
+ * Runs the RAG benchmark: validates the vector store, then runs each benchmark
+ * query through the RAG orchestrator, timing each and reporting average latency
+ * and failure count.
+ *
+ * why: benchmarking surfaces RAG latency regressions over time; a standalone
+ * script lets developers run it on demand without wiring it into the REPL.
+ */
 async function runBenchmark(): Promise<Result<void, Error>> {
   const configResult = createConfig()
   if (!configResult.ok) {

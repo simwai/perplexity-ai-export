@@ -1,3 +1,8 @@
+/**
+ * Vitest configuration for the Perplexity History Export test suite.
+ * Node environment, 30s test timeout, setup file for shared browser instance,
+ * and v8 coverage with dist/node_modules/test files excluded.
+ */
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({

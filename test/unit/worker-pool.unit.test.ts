@@ -72,7 +72,7 @@ describe('WorkerPool Skip Logic (Unit)', () => {
     expect(mockCheckpoint.markAsProcessed).toHaveBeenCalledWith('thread-1')
   })
 
-  it.skip('should perform file write if hash differs - TODO: fix mock extraction', async () => {
+  it.skip('should perform file write if hash differs -- TODO(kilo): fix mock extraction; hash comparison always matches in test', async () => {
     const initResult = await pool.initialize()
     expect(initResult.ok).toBe(true)
     const worker = (pool as any).workers[0]

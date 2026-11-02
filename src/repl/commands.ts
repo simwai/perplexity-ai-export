@@ -24,6 +24,15 @@ export class VectorizeError extends BaseAppError {}
 export class ValidationError extends BaseAppError {}
 export class ResetError extends BaseAppError {}
 
+/**
+ * Handles all interactive REPL commands: scraper wizard, search wizard,
+ * vectorize, data reset, and help. Owns the scraping flow (discovery +
+ * extraction), search dispatch, and chat loop.
+ *
+ * why: command wiring (prompting, orchestration, error routing) used to be
+ * inline in index.ts; a dedicated handler keeps the REPL loop thin and makes
+ * each command independently testable.
+ */
 export class CommandHandler {
   private readonly checkpointManager: CheckpointManager
   private readonly searchOrchestrator: SearchOrchestrator

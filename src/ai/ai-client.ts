@@ -66,6 +66,16 @@ export class AiError extends Error {
   }
 }
 
+/**
+ * Client for LLM providers (Ollama and OpenAI-compatible). Handles embeddings,
+ * text generation, chat, and validation. Parses provider-specific response
+ * schemas into a common `LlmResponse` shape and writes diagnostics on parse
+ * failures.
+ *
+ * why: providers return differently shaped responses (Ollama `/api/generate`
+ * vs OpenAI `/v1/chat/completions`); a single client normalizes them so the
+ * RAG orchestrator and chat flow are provider-agnostic.
+ */
 export class AiClient {
   private readonly config: Config
   private readonly diagnosticsWriter: ApiDiagnosticsWriter

@@ -71,7 +71,7 @@ export function safePathArg(p: string): string {
  */
 export function safeLog(input: string): string {
   return stripAnsi(input)
-    .replace(/\x1b\][^\x07]*\x07/g, '') // OSC sequences (window title, hyperlinks)
-    .replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]/g, '') // other control chars
+    .replace(/\x1b\][^\x07]*\x07/g, '') // remove OSC sequences (window title, hyperlink injection)
+    .replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f]/g, '') // remove control chars (terminal injection)
     .trim()
 }

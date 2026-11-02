@@ -1,3 +1,11 @@
+/**
+ * Concurrency limiter: allows `limit` concurrent acquisitions, queues the
+ * rest. Used to cap parallel conversation extraction so the scraper doesn't
+ * overwhelm the target site.
+ *
+ * why: unbounded parallel extraction triggers rate limits and Cloudflare
+ * challenges; a fixed concurrency cap keeps the scraper polite and stable.
+ */
 export class RateLimiter {
   private readonly limit: number
   private current: number

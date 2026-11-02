@@ -47,6 +47,15 @@ export class AuthError extends BaseAppError {}
 export class ContextError extends BaseAppError {}
 export class NavigationError extends BaseAppError {}
 
+/**
+ * Manages a Playwright browser session for scraping Perplexity conversations.
+ * Handles launch, authentication (saved state or manual login), settings-page
+ * navigation, and HTTP request/response logging in debug mode.
+ *
+ * why: browser lifecycle (launch, context, page, close) plus auth state
+ * persistence used to be scattered across callers; a single manager keeps
+ * cookies, storage state, and Cloudflare handling in one place.
+ */
 export class BrowserManager {
   private readonly config: Config
   private browserInstance: Browser | null = null

@@ -58,6 +58,15 @@ export class OrchestratorError extends Error {
   }
 }
 
+/**
+ * RAG orchestrator: plans research, executes hybrid search (vector + keyword
+ * + HyDE), reranks with a cross-encoder, extracts facts with map-reduce,
+ * synthesizes an answer, and optionally self-corrects.
+ *
+ * why: RAG has many moving parts (plan, search, rerank, extract, synthesize,
+ * verify); a single orchestrator sequences them and centralizes the prompts
+ * and thresholds so the behavior is consistent and tunable.
+ */
 export class RagOrchestrator {
   static readonly OrchestratorError = OrchestratorError
 

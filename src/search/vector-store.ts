@@ -38,6 +38,15 @@ export class SearchError extends Error {
   }
 }
 
+/**
+ * Builds and queries a vector index over exported Markdown conversations.
+ * Handles embedding generation (via AiClient), chunking, batch insertion,
+ * and similarity search with optional metadata filtering.
+ *
+ * why: semantic search over conversation history is the core RAG feature;
+ * a dedicated store encapsulates index lifecycle, chunking, and embedding
+ * batching so the orchestrator stays thin.
+ */
 export class VectorStore {
   private readonly vectorIndex: LocalIndex
   private readonly aiClient: AiClient

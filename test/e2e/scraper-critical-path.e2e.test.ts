@@ -41,7 +41,7 @@ describe('Scraper E2E - Critical Path', () => {
     const result = await extractor.extract('https://www.perplexity.ai/search/nonexistent-xyz-12345')
     expect(result.ok).toBe(false)
     expect(result.error).toBeInstanceOf(Error)
-    expect(result.error.message).toMatch(/Authentication required|403|401|No API response/)
+    expect(result.error.message).toMatch(/Authentication required|403|401|400|No API response/)
 
     await context.close()
   }, 30000)

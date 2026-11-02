@@ -53,6 +53,17 @@ function logWithRedaction(
   ;(baseLogger[colorinoLevel] as (...args: unknown[]) => void)(prefix, ...args)
 }
 
+/**
+ * Structured, redacted logger used throughout the application. Levels:
+ * info/success/warn/error/debug/log/trace. Sensitive keys (token, secret,
+ * authorization, cookie, password, apiKey, accessToken, bearer) are redacted
+ * automatically by colorino. Debug and trace are gated behind the DEBUG env var.
+ *
+ * why: the scraper and AI client emit URLs and payloads that can contain
+ * session cookies and API keys; centralizing redaction here prevents secrets
+ * from leaking into logs (H1). File logging only activates in debug mode to
+ * avoid filling disk in production.
+ */
 export const logger = {
   info(...args: unknown[]): void {
     logWithRedaction('info', 'ℹ', args)

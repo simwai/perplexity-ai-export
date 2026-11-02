@@ -84,6 +84,9 @@ importers:
       '@types/sanitize-filename':
         specifier: ^1.1.28
         version: 1.6.3
+      '@types/strip-ansi':
+        specifier: ^5.2.1
+        version: 5.2.1
       '@vitest/coverage-v8':
         specifier: ^4.0.18
         version: 4.1.7(vitest@4.1.7)
@@ -126,6 +129,9 @@ importers:
       serve:
         specifier: ^14.2.6
         version: 14.2.6
+      strip-ansi:
+        specifier: ^7.2.0
+        version: 7.2.0
       tsx:
         specifier: ^4.21.0
         version: 4.22.3
@@ -2006,6 +2012,10 @@ packages:
 
   '@types/statuses@2.0.6':
     resolution: {integrity: sha512-xMAgYwceFhRA2zY+XbEA7mxYbA093wdiW8Vu6gZPGWy9cmOyU9XesH1tNcEWsKFd5Vzrqx5T3D38PWx1FIIXkA==}
+
+  '@types/strip-ansi@5.2.1':
+    resolution: {integrity: sha512-1l5iM0LBkVU8JXxnIoBqNvg+yyOXxPeN6DNoD+7A9AN1B8FhYPSeIXgyNqwIqg1uzipTgVC2hmuDzB0u9qw/PA==}
+    deprecated: This is a stub types definition. strip-ansi provides its own type definitions, so you do not need this installed.
 
   '@types/through@0.0.33':
     resolution: {integrity: sha512-HsJ+z3QuETzP3cswwtzt2vEIiHBk/dCcHGhbmG5X3ecnwFD/lPrMpliGXxSCg03L9AhrdwA4Oz/qfspkDW+xGQ==}
@@ -7255,6 +7265,10 @@ snapshots:
   '@types/stack-utils@2.0.3': {}
 
   '@types/statuses@2.0.6': {}
+
+  '@types/strip-ansi@5.2.1':
+    dependencies:
+      strip-ansi: 7.2.0
 
   '@types/through@0.0.33':
     dependencies:

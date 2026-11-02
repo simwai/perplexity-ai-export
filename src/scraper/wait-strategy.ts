@@ -13,6 +13,14 @@ export interface WaitStrategy {
   forSelector(page: Page, selector: string): Promise<Result<void, SelectorWaitErrorInstance>>
 }
 
+/**
+ * Wait strategy that waits for actual browser events (network idle, selector
+ * visible) before continuing. Used in dynamic wait mode.
+ *
+ * why: waiting for real page state is more reliable than fixed delays when
+ * network conditions vary; it avoids both flakiness (too short) and slowness
+ * (too long).
+ */
 class DynamicWaitStrategy implements WaitStrategy {
   private static readonly NETWORK_IDLE_TIMEOUT_MS = 2000
   private static readonly SELECTOR_TIMEOUT_MS = 5000
@@ -45,6 +53,14 @@ class DynamicWaitStrategy implements WaitStrategy {
   }
 }
 
+/**
+ * Wait strategy that pauses for a fixed (jittered) delay after each action.
+ * Used in static wait mode when the site doesn't expose reliable network
+ * idle signals.
+ *
+ * why: some sites never reach network idle; a bounded delay with jitter is
+ * the only reliable way to pace interactions without flaky selector waits.
+ */
 class StaticWaitStrategy implements WaitStrategy {
   private readonly baseDelayMs: number
 
@@ -76,6 +92,13 @@ class StaticWaitStrategy implements WaitStrategy {
   }
 }
 
+/**
+ * Factory that picks a wait strategy from config: dynamic (event-based) or
+ * static (fixed delay).
+ *
+ * why: the wait mode is a user-facing config (ENABLE_DYNAMIC_WAIT / waitMode);
+ * the factory centralizes the choice so callers don't repeat the conditional.
+ */
 export const createWaitStrategy = (config: Config): WaitStrategy => {
   const isDynamicMode = config.waitMode === 'dynamic'
   return isDynamicMode ? new DynamicWaitStrategy() : new StaticWaitStrategy(config.rateLimitMs)

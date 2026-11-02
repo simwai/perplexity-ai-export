@@ -11,8 +11,6 @@ import { z } from 'zod'
 import { type Config } from '../utils/config.js'
 import { assertSafeFilename, slugify } from '../utils/shell-safety.js'
 
-// ─── Public types ────────────────────────────────────────────────────────────
-
 export interface ConversationMessage {
   role: 'user' | 'assistant'
   content: string
@@ -41,8 +39,6 @@ export interface ExtractedConversation {
   safeFilename: string
 }
 
-// ─── Errors ──────────────────────────────────────────────────────────────────
-
 export class ExtractionError extends BaseAppError {}
 export class NavigationError extends BaseAppError {}
 export class NotFoundError extends BaseAppError {}
@@ -68,8 +64,6 @@ export type ConversationExtractorError =
   | NoDataErrorInstance
   | ParsingErrorInstance
 
-// ─── Internal types ──────────────────────────────────────────────────────────
-
 type RawEntry = {
   thread_title?: string
   collection_info?: { title?: string }
@@ -80,8 +74,6 @@ type RawEntry = {
     markdown_block?: { answer?: string }
   }>
 }
-
-// ─── Extractor ───────────────────────────────────────────────────────────────
 
 export class ConversationExtractor {
   private static readonly BlockSchema = z.object({
@@ -141,8 +133,6 @@ export class ConversationExtractor {
     )
   }
 
-  // ─── Public entrypoint ────────────────────────────────────────────────────
-
   async extract(
     conversationUrl: string,
     expectedId?: string
@@ -172,13 +162,8 @@ export class ConversationExtractor {
     return this.parseConversationData(apiData, conversationUrl, uuid)
   }
 
-  // ─── Page acquisition ────────────────────────────────────────────────────
-  //
-  // We need a page whose origin is perplexity.ai so that `credentials: 'include'`
-  // inside page.evaluate(fetch(...)) actually sends the session cookies. The
-  // discovery phase leaves one such page behind; if for some reason it isn't
-  // there, fall back to a fresh navigation.
-
+  // The page must originate from perplexity.ai so `credentials: 'include'`
+  // inside page.evaluate(fetch(...)) sends the session cookies.
   private async getApiPage(): Promise<Result<Page, ExtractionErrorInstance>> {
     const pagesResult = await from(async () => this.context.pages())
     if (!pagesResult.ok) {
@@ -204,8 +189,6 @@ export class ConversationExtractor {
     return ok(page)
   }
 
-  // ─── Error classification ────────────────────────────────────────────────
-
   private classifyFetchError(error: unknown): ConversationExtractorError {
     const msg = errorMessageOf(error)
     if (msg.includes('HTTP 404')) return new NotFoundError('Conversation not found (404)')
@@ -215,8 +198,6 @@ export class ConversationExtractor {
     if (/HTTP 5\d\d/.test(msg)) return new ServerError(msg)
     return new NoDataError(msg)
   }
-
-  // ─── Hashing ─────────────────────────────────────────────────────────────
 
   hashEntries(entries: unknown[]): string {
     const sorted = entries.map((e) => this.sortEntryForHash(e))
@@ -244,8 +225,6 @@ export class ConversationExtractor {
     }
     return obj
   }
-
-  // ─── Parsing pipeline ────────────────────────────────────────────────────
 
   private parseConversationData(
     apiData: { entries: unknown[]; partial: boolean },

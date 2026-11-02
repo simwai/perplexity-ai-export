@@ -21,6 +21,13 @@ async function readStrategyDefaultExport(
   return ok(strategyModuleDefault as ExportStrategy)
 }
 
+/**
+ * Thrown when an export strategy cannot be loaded or a conversation cannot
+ * be written with any registered strategy.
+ *
+ * why: callers distinguish export failures from other errors (config, scrape)
+ * so they can surface the right message to the user.
+ */
 export class ExportError extends Error {
   constructor(message: string) {
     super(message)
@@ -28,6 +35,15 @@ export class ExportError extends Error {
   }
 }
 
+/**
+ * Discovers, loads, and runs export strategies against extracted conversations.
+ * Each strategy (e.g. markdown) serializes a conversation to a file under the
+ * export directory, keyed by space name and conversation ID.
+ *
+ * why: export formats may multiply over time (PDF, JSON, single-file HTML);
+ * strategies keep each format isolated so adding one never touches the
+ * orchestration flow.
+ */
 export class ExportOrchestrator {
   static readonly ExportError = ExportError
 

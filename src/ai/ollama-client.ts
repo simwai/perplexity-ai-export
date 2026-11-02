@@ -48,6 +48,14 @@ export class OllamaError extends Error {
   }
 }
 
+/**
+ * Client for the Ollama LLM API. Handles embeddings, generation, chat, and
+ * validation against a local Ollama instance with a configurable timeout.
+ *
+ * why: Ollama is the default local provider; a dedicated client isolates
+ * endpoint URLs, response schemas, and timeout handling so the rest of the
+ * app talks to AiClient instead.
+ */
 export class OllamaClient {
   private readonly config: Config
   private readonly diagnosticsWriter: ApiDiagnosticsWriter

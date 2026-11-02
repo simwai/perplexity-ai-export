@@ -17,6 +17,14 @@ interface CrossEncoderInstance {
   }
 }
 
+/**
+ * Lazily loads and caches a cross-encoder model (Xenova/ms-marco-MiniLM-L-6-v2)
+ * for reranking search results. Resettable for testing.
+ *
+ * why: the cross-encoder is large and slow to load; lazy + cached loading
+ * avoids paying the cost unless reranking is actually needed, and the shared
+ * instance prevents duplicate loads across rerank calls.
+ */
 class CrossEncoder {
   private static instance: CrossEncoderInstance | null = null
   private static loading = false
@@ -74,6 +82,13 @@ class CrossEncoder {
   }
 }
 
+/**
+ * Returns the cached cross-encoder instance, loading it on first call.
+ * Returns null if the transformers package cannot be loaded.
+ *
+ * why: callers (RAG rerank) need the cross-encoder without knowing how it's
+ * loaded or cached; this is the single access point.
+ */
 export async function getCrossEncoder(): Promise<Result<CrossEncoderInstance | null, Error>> {
   return CrossEncoder.getInstance()
 }

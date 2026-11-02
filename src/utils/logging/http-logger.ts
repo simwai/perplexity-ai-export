@@ -17,6 +17,13 @@ const PromptPostDataSchema = z
   })
   .passthrough()
 
+/**
+ * Redacts sensitive keys from an arbitrary JSON-serializable object.
+ * Recurses into arrays and plain objects; primitives pass through untouched.
+ *
+ * why: HTTP request/response bodies can contain prompts, tokens, and PII;
+ * redacting here prevents secrets from being written to the HTTP log file (H1).
+ */
 function redactSensitiveData(obj: unknown): unknown {
   if (obj === null || obj === undefined) return obj
   if (typeof obj === 'string') return obj
@@ -99,6 +106,14 @@ function redactUrlQuery(url: string): string {
   return urlObj.toString()
 }
 
+/**
+ * Logs an HTTP request (URL, method, headers, body) to the HTTP log file.
+ * Only runs when `debug` is true. Prompt bodies are redacted to '[PROMPT REDACTED]'.
+ *
+ * why: debugging scraper API traffic requires seeing request shapes, but
+ * prompt text can be long and may contain user data; redacting keeps the log
+ * focused on URL/headers while avoiding PII leakage (H1).
+ */
 export async function logHttpRequest(request: Request, debug: boolean): Promise<void> {
   if (!debug) return
 
@@ -127,6 +142,15 @@ export async function logHttpRequest(request: Request, debug: boolean): Promise<
   appendFileSync(HTTP_LOG_PATH, logEntry + '\n')
 }
 
+/**
+ * Logs an HTTP response (status, URL, headers, body) to the HTTP log file.
+ * Only runs when `debug` is true. JSON bodies are pretty-printed; prompt
+ * responses are skipped to avoid large log entries.
+ *
+ * why: response bodies are the largest source of log noise; skipping prompt
+ * responses and pretty-printing JSON keeps the log readable while still
+ * capturing status codes and headers for debugging.
+ */
 export async function logHttpResponse(response: Response, debug: boolean): Promise<void> {
   if (!debug) return
 

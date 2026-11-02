@@ -34,6 +34,15 @@ interface QueueItem {
   attempts: number
 }
 
+/**
+ * Manages a pool of extraction workers that process conversations in parallel.
+ * Handles rate limiting, retries, browser-context refresh on context loss, and
+ * checkpoint updates after each extraction.
+ *
+ * why: extraction is I/O-bound and can fail per-conversation (network, auth,
+ * parse errors); a pool with retries and context refresh keeps the batch moving
+ * without losing the whole run on a single failure.
+ */
 export class WorkerPool {
   private readonly workers: ExtractionWorker[] = []
   private sharedBrowserContext: BrowserContext | null = null
