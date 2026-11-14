@@ -42,26 +42,23 @@ a. Add `$syncOwnedPrefixes` regexes (repo-root-relative, forward-slash normalize
 
 b. Partition `$stagedMd` into `$syncOwned` / `$targetOwned` before the batch loop (path normalization precedent: `Get-GeneratedFileMap`, `pre-commit.ps1:111`).
 
-c. Config resolution per batch:
-   - `$targetOwned`: `--config "$repoRoot\.markdownlint.jsonc"` when it exists; else `Write-Warning "markdownlint config not found; using CLI defaults"` and lint without `--config` (new graceful degrade — verified absent today; a missing config currently exit-4s the hook).
-   - `$syncOwned`: config chain — root config when present → `prompt-system\.markdownlint.jsonc` when present → `Write-Warning` + skip the batch.
-   - Skip empty batches entirely (preserves the zero-cost property).
+c. Config resolution per batch. `$targetOwned`: `--config "$repoRoot\.markdownlint.jsonc"` when it exists; else `Write-Warning "markdownlint config not found; using CLI defaults"` and lint without `--config` (new graceful degrade — verified absent today; a missing config currently exit-4s the hook). `$syncOwned`: config chain — root config when present → `prompt-system\.markdownlint.jsonc` when present → `Write-Warning` + skip the batch. Skip empty batches entirely (preserves the zero-cost property).
 
 d. Idiom consistency: `Write-Warning` for degraded paths, `$LASTEXITCODE` checks (evidence: `pre-commit.ps1:393-394`, `:408`; `scripts/verify-system.ps1:133-134`).
 
 ### 3. Ignore-file merge — sync.ps1 `Ensure-MarkdownlintIgnoreEntries` (new, modeled on `Ensure-GitignoreEntries` at `sync.ps1:379-404`)
 
-Append-only merge into the target's root `.markdownlintignore`:
+Append-only merge into the target's root `.markdownlintignore`, appending these managed lines (root-anchored, `**`-inside for directories):
 
-- Lines (root-anchored, `**`-inside for directories):
-  ```
-  # --- baba prompt-system sync: machine-managed content, linted upstream (managed by sync.ps1) ---
-  /AGENTS.md
-  /prompt-system/**
-  /.opencode/**
-  /.kilo/**
-  /.claude/**
-  ```
+```text
+# --- baba prompt-system sync: machine-managed content, linted upstream (managed by sync.ps1) ---
+/AGENTS.md
+/prompt-system/**
+/.opencode/**
+/.kilo/**
+/.claude/**
+```
+
 - Idempotent: dedupe by exact line; never delete or reorder target-owned lines. Create the file if absent.
 - Accept a `DryRun` switch and print `[DRY]` instead of writing (deliberate improvement over `Ensure-GitignoreEntries`, which writes even in `-DryRun` — leave that pre-existing quirk untouched, note it as out of scope).
 - Call site: `Sync-Targets`, next to `Ensure-GitignoreEntries` (`sync.ps1:260`).
@@ -72,12 +69,14 @@ Target root `.markdownlint-cli2.jsonc` `ignores` merge:
 
 - Guard first: if any other cli2 config variant exists in the target root (`.markdownlint-cli2.json`, `.yaml`, `.yml`, `.cjs`, `.mjs`), `Write-Warning` and skip — creating/merging jsonc there could shadow their config (cli2 discovery picks one file).
 - File absent → create with only the `ignores` array:
-  ```jsonc
-  {
-    // baba prompt-system sync: machine-managed content, linted upstream (managed by sync.ps1)
-    "ignores": ["AGENTS.md", "**/prompt-system/**", "**/.opencode/**", "**/.kilo/**", "**/.claude/**"]
-  }
-  ```
+
+```jsonc
+{
+  // baba prompt-system sync: machine-managed content, linted upstream (managed by sync.ps1)
+  "ignores": ["AGENTS.md", "**/prompt-system/**", "**/.opencode/**", "**/.kilo/**", "**/.claude/**"]
+}
+```
+
 - File present → parse with the repo's established `//`-stripping + `ConvertFrom-Json` idiom (precedent: `Install-Plugins`, `sync.ps1:439-440`), append missing entries to `ignores` (create the property if absent), rewrite via `ConvertTo-Json -Depth 10` (precedent: `sync.ps1:505`). If parsing fails, `Write-Warning` and skip — never rewrite a file we failed to parse. Comment/formatting loss is the accepted cost of choice B.
 - Same `DryRun` handling and call site as task 3.
 - Keep the glob list in ONE shared script-scope variable in sync.ps1, derived by both ensure-functions, so `.markdownlintignore` and cli2 `ignores` cannot drift.
