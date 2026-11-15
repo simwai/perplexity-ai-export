@@ -32,8 +32,11 @@ const mockConfig = {
 export async function isOllamaAvailable(): Promise<boolean> {
   const ollama = new OllamaClient(mockConfig)
   try {
-    await ollama.validate()
-    return true
+    const result = await ollama.validate()
+    if (result.ok) return true
+    logger.warn('⚠ Ollama not available, skipping tests that require it.')
+    logger.warn(`   Reason: ${result.error.message}`)
+    return false
   } catch (error) {
     logger.warn('⚠ Ollama not available, skipping tests that require it.')
     logger.warn(`   Reason: ${error instanceof Error ? error.message : String(error)}`)
