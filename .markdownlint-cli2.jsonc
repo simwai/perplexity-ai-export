@@ -1,0 +1,9 @@
+{
+  "ignores": [
+    "AGENTS.md",
+    "**/prompt-system/**",
+    "**/.opencode/**",
+    "**/.kilo/**",
+    "**/.claude/**"
+  ]
+}

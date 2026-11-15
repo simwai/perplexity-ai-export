@@ -1,0 +1,6 @@
+# --- baba prompt-system sync: machine-managed content, linted upstream (managed by sync.ps1) ---
+/AGENTS.md
+/prompt-system/**
+/.opencode/**
+/.kilo/**
+/.claude/**
