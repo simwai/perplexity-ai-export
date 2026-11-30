@@ -130,7 +130,11 @@ export class WorkerPool {
   ): Promise<Result<void, ContextRefreshErrorInstance>> {
     await this.rateLimiter.acquire()
     try {
-      const extractResult = await worker.extractor.extract(item.meta.url, item.meta.id)
+      const extractResult = await worker.extractor.extract(
+        item.meta.url,
+        item.meta.id,
+        item.meta.sources
+      )
       if (!extractResult.ok) {
         await this.handleFailure(worker, item, queue, extractResult.error)
         return err(new ContextRefreshError('Extraction failed'))

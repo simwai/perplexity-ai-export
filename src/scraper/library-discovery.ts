@@ -98,13 +98,13 @@ interface RawThread {
   has_next_page?: boolean
   total_threads?: number
   collection?: Collection | null
-  sources?: string[]
+  sources?: string[] | null
   query_count?: number
   search_focus?: string
   thread_number?: number
   context_uuid?: string
-  frontend_uuid?: string
-  frontend_context_uuid?: string
+  frontend_uuid?: string | null
+  frontend_context_uuid?: string | null
   [key: string]: unknown
 }
 
@@ -123,13 +123,13 @@ export interface DiscoveredConversationMeta {
   display_model?: string
   thread_access?: number
   collection?: Collection | null
-  sources?: string[]
+  sources?: string[] | null
   query_count?: number
   search_focus?: string
   thread_number?: number
   context_uuid?: string
-  frontend_uuid?: string
-  frontend_context_uuid?: string
+  frontend_uuid?: string | null
+  frontend_context_uuid?: string | null
   [key: string]: unknown
 }
 
@@ -164,13 +164,13 @@ const RawThreadSchema = z
     has_next_page: z.boolean().optional(),
     total_threads: z.number().optional(),
     collection: z.unknown().nullable().optional(),
-    sources: z.array(z.string()).optional(),
+    sources: z.array(z.string()).nullable().optional(),
     query_count: z.number().optional(),
     search_focus: z.string().optional(),
     thread_number: z.number().optional(),
     context_uuid: z.string().optional(),
-    frontend_uuid: z.string().optional(),
-    frontend_context_uuid: z.string().optional(),
+    frontend_uuid: z.string().nullable().optional(),
+    frontend_context_uuid: z.string().nullable().optional(),
   })
   .passthrough()
 

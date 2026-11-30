@@ -21,7 +21,17 @@ const exporter: ExportStrategy = {
       `**Space:** ${conversation.spaceName}  \n` +
       `**ID:** ${conversation.id}  \n` +
       `**Date:** ${conversation.timestamp.toISOString()}  \n\n`
-    return headerTitle + metadataBlock + conversation.content
+
+    let content = headerTitle + metadataBlock + conversation.content
+
+    if (conversation.sources && conversation.sources.length > 0) {
+      content += `\n\n## Sources\n\n`
+      for (const source of conversation.sources) {
+        content += `- [Source](${source})\n`
+      }
+    }
+
+    return content
   },
 }
 

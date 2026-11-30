@@ -8,6 +8,7 @@ import { ApiDiagnosticsWriter, zodErrorPaths } from '../utils/logging/api-diagno
 export interface ConversationMeta {
   id: string
   url: string
+  sources?: string[] | null
   contentHash?: string
 }
 
@@ -22,6 +23,7 @@ const CheckpointDataSchema = z.object({
     z.object({
       id: z.string(),
       url: z.string(),
+      sources: z.array(z.string()).nullable().optional(),
       contentHash: z.string().optional(),
     })
   ),

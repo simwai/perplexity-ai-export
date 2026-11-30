@@ -24,6 +24,7 @@ export interface ExtractedConversation {
   timestamp: Date
   content: string
   messages: ConversationMessage[]
+  sources?: string[] | null
 
   /**
    * Filesystem-safe filename for this conversation. Always derived from
@@ -135,7 +136,8 @@ export class ConversationExtractor {
 
   async extract(
     conversationUrl: string,
-    expectedId?: string
+    expectedId?: string,
+    sources?: string[] | null
   ): Promise<Result<ExtractedConversation, ConversationExtractorError>> {
     const pageResult = await this.getApiPage()
     if (!pageResult.ok) return err(pageResult.error)
@@ -157,6 +159,7 @@ export class ConversationExtractor {
     const apiData = {
       entries: rawResult.value.entries ?? [],
       partial: false,
+      sources,
     }
 
     return this.parseConversationData(apiData, conversationUrl, uuid)
@@ -227,7 +230,7 @@ export class ConversationExtractor {
   }
 
   private parseConversationData(
-    apiData: { entries: unknown[]; partial: boolean },
+    apiData: { entries: unknown[]; partial: boolean; sources?: string[] | null },
     conversationUrl: string,
     expectedId?: string
   ): Result<ExtractedConversation, ParsingErrorInstance> {
@@ -287,6 +290,7 @@ export class ConversationExtractor {
       content: markdownContent,
       contentHash,
       messages,
+      sources: apiData.sources,
       safeFilename,
     })
   }
